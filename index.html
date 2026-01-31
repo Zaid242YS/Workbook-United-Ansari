@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Unified Workspace | Creator & Executive</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel (for JSX) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* Custom Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(31, 41, 55, 0.5);
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(75, 85, 99, 0.8);
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: rgba(107, 114, 128, 1);
+        }
+        
+        /* Animation Utilities */
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .animate-in {
+            animation: fadeIn 0.3s ease-out forwards;
+        }
+        
+        body {
+            background-color: #030712; /* gray-950 */
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- ICON SYSTEM ---
+        const LucideIcon = ({ iconName, size = 24, className, ...props }) => {
+            const [svgContent, setSvgContent] = useState('');
+
+            useEffect(() => {
+                const lucide = window.lucide;
+                if (lucide && lucide.icons && lucide.icons[iconName]) {
+                    try {
+                        const iconNode = lucide.icons[iconName];
+                        const svgElement = lucide.createElement(iconNode);
+                        svgElement.setAttribute('width', size);
+                        svgElement.setAttribute('height', size);
+                        setSvgContent(svgElement.outerHTML);
+                    } catch (e) {
+                        console.error(`Error rendering icon ${iconName}:`, e);
+                    }
+                }
+            }, [iconName, size]);
+
+            return <span dangerouslySetInnerHTML={{ __html: svgContent }} className={`flex items-center ${className || ''}`} style={{display: 'inline-flex'}} />;
+        };
+
+        const createIcon = (name) => (props) => <LucideIcon iconName={name} {...props} />;
+
+        // Define all icons used in the app
+        const Calendar = createIcon('Calendar');
+        const CheckSquare = createIcon('CheckSquare');
+        const Clock = createIcon('Clock');
+        const FileText = createIcon('FileText');
+        const BarChart2 = createIcon('BarChart2');
+        const PieChart = createIcon('PieChart');
+        const Settings = createIcon('Settings');
+        const Layout = createIcon('Layout');
+        const Kanban = createIcon('Kanban');
+        const Zap = createIcon('Zap');
+        const PenTool = createIcon('PenTool');
+        const Mail = createIcon('Mail');
+        const Quote = createIcon('Quote');
+        const ChevronRight = createIcon('ChevronRight');
+        const Plus = createIcon('Plus');
+        const Trash2 = createIcon('Trash2');
+        const Save = createIcon('Save');
+        const X = createIcon('X');
+        const MoreVertical = createIcon('MoreVertical');
+        const Coffee = createIcon('Coffee');
+        const CloudRain = createIcon('CloudRain');
+        const Wind = createIcon('Wind');
+        const Volume2 = createIcon('Volume2');
+        const Play = createIcon('Play');
+        const Pause = createIcon('Pause');
+        const RotateCcw = createIcon('RotateCcw');
+        const LayoutDashboard = createIcon('LayoutDashboard');
+        const Briefcase = createIcon('Briefcase');
+        const ChevronLeft = createIcon('ChevronLeft');
+        const ChevronDown = createIcon('ChevronDown');
+        const Check = createIcon('Check');
+        const Menu = createIcon('Menu'); // Added Menu icon
+
+
+        // --- UTILS & HOOKS ---
+
+        const useLocalStorage = (key, initialValue) => {
+            const [value, setValue] = useState(() => {
+                try {
+                    const item = window.localStorage.getItem(key);
+                    return item ? JSON.parse(item) : initialValue;
+                } catch (error) {
+                    console.error(error);
+                    return initialValue;
+                }
+            });
+
+            useEffect(() => {
+                try {
+                    window.localStorage.setItem(key, JSON.stringify(value));
+                } catch (error) {
+                    console.error(error);
+                }
+            }, [key, value]);
+
+            return [value, setValue];
+        };
+
+        const generateId = () => Math.random().toString(36).substr(2, 9);
+
+        const formatDate = (date) => {
+            return new Date(date).toLocaleDateString('en-US', {
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+            });
+        };
+
+        // --- COMPONENTS ---
+
+        const Modal = ({ isOpen, onClose, title, children }) => {
+            if (!isOpen) return null;
+            return (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+                    <div className="bg-gray-900 border border-gray-700 w-full max-w-lg rounded-xl shadow-2xl overflow-hidden animate-in">
+                        <div className="flex justify-between items-center p-4 border-b border-gray-800 bg-gray-800/50">
+                            <h3 className="text-lg font-semibold text-white">{title}</h3>
+                            <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors">
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <div className="p-6 overflow-y-auto max-h-[80vh]">
+                            {children}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- VIEWS: DASHBOARD ---
+
+        const DashboardView = ({ stats, tasks, events }) => {
+            const today = new Date().toLocaleDateString();
+            const todayEvents = events.filter(e => new Date(e.start).toLocaleDateString() === today);
+            const pendingTasks = tasks.filter(t => t.status !== 'Done');
+
+            return (
+                <div className="space-y-8 animate-in pb-20 lg:pb-0">
+                    <header>
+                        <h1 className="text-2xl md:text-3xl font-bold text-white mb-2">Good Morning, Leader.</h1>
+                        <p className="text-gray-400">{formatDate(new Date())}</p>
+                    </header>
+
+                    {/* Stats Grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="bg-gray-800/50 p-6 rounded-xl border border-gray-700/50">
+                            <div className="flex items-center justify-between mb-4">
+                                <h3 className="text-gray-400 text-sm font-medium">Daily Progress</h3>
+                                <BarChart2 size={18} className="text-blue-400" />
+                            </div>
+                            <div className="text-3xl font-bold text-white mb-1">
+                                {Math.round((tasks.filter(t => t.status === 'Done').length / (tasks.length || 1)) * 100)}%
+                            </div>
+                            <p className="text-xs text-gray-500">Completion rate</p>
+                        </div>
+
+                        <div className="bg-gray-800/50 p-6 rounded-xl border border-gray-700/50">
+                            <div className="flex items-center justify-between mb-4">
+                                <h3 className="text-gray-400 text-sm font-medium">Focus Time</h3>
+                                <Clock size={18} className="text-purple-400" />
+                            </div>
+                            <div className="text-3xl font-bold text-white mb-1">
+                                {stats.focusMinutes || 0}m
+                            </div>
+                            <p className="text-xs text-gray-500">Deep work today</p>
+                        </div>
+
+                        <div className="bg-gray-800/50 p-6 rounded-xl border border-gray-700/50">
+                            <div className="flex items-center justify-between mb-4">
+                                <h3 className="text-gray-400 text-sm font-medium">Events</h3>
+                                <Calendar size={18} className="text-green-400" />
+                            </div>
+                            <div className="text-3xl font-bold text-white mb-1">
+                                {todayEvents.length}
+                            </div>
+                            <p className="text-xs text-gray-500">Scheduled for today</p>
+                        </div>
+
+                        <div className="bg-gray-800/50 p-6 rounded-xl border border-gray-700/50">
+                            <div className="flex items-center justify-between mb-4">
+                                <h3 className="text-gray-400 text-sm font-medium">Pending</h3>
+                                <CheckSquare size={18} className="text-orange-400" />
+                            </div>
+                            <div className="text-3xl font-bold text-white mb-1">
+                                {pendingTasks.length}
+                            </div>
+                            <p className="text-xs text-gray-500">Tasks remaining</p>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        {/* Quick Schedule Preview */}
+                        <div className="bg-gray-800/40 rounded-xl border border-gray-700/50 p-6">
+                            <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+                                <Calendar size={18} /> Today's Schedule
+                            </h3>
+                            {todayEvents.length === 0 ? (
+                                <div className="text-center py-8 text-gray-500">No events scheduled today.</div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {todayEvents.map(event => (
+                                        <div key={event.id} className="flex gap-4 items-center p-3 bg-gray-800/80 rounded-lg border-l-4 border-blue-500">
+                                            <div className="text-sm font-mono text-gray-400 min-w-[80px]">
+                                                {event.time}
+                                            </div>
+                                            <div>
+                                                <div className="font-medium text-white">{event.title}</div>
+                                                <div className="text-xs text-gray-500">{event.category}</div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Priority Inbox */}
+                        <div className="bg-gray-800/40 rounded-xl border border-gray-700/50 p-6">
+                            <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+                                <Zap size={18} className="text-yellow-400"/> Priority Focus
+                            </h3>
+                            <div className="space-y-2">
+                                {pendingTasks.filter(t => t.priority === 'High').length === 0 ? (
+                                    <div className="text-center py-8 text-gray-500">No high priority tasks. Enjoy your coffee.</div>
+                                ) : (
+                                    pendingTasks.filter(t => t.priority === 'High').map(task => (
+                                        <div key={task.id} className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg flex items-center justify-between">
+                                            <span className="text-red-200">{task.title}</span>
+                                            <span className="text-xs bg-red-500/20 text-red-300 px-2 py-1 rounded">High</span>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- VIEWS: STATISTICS ---
+
+        const StatisticsView = ({ tasks, events, stats }) => {
+            const totalTasks = tasks.length || 1;
+            const completedTasks = tasks.filter(t => t.status === 'Done').length;
+            const completionRate = Math.round((completedTasks / totalTasks) * 100);
+            
+            const categories = events.reduce((acc, curr) => {
+                acc[curr.category] = (acc[curr.category] || 0) + 1;
+                return acc;
+            }, {});
+            const totalEvents = events.length || 1;
+
+            return (
+                <div className="space-y-8 animate-in pb-20 lg:pb-0">
+                    <h2 className="text-2xl font-bold text-white mb-6">Productivity Insights</h2>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div className="bg-gray-800/40 p-6 rounded-xl border border-gray-700/50">
+                            <div className="flex items-center gap-2 mb-6">
+                                <PieChart className="text-blue-400" size={20} />
+                                <h3 className="text-lg font-semibold text-white">Task Completion</h3>
+                            </div>
+                            <div className="flex flex-col md:flex-row items-center gap-8">
+                                <div className="relative w-32 h-32 rounded-full flex items-center justify-center bg-gray-700"
+                                     style={{background: `conic-gradient(#3b82f6 ${completionRate}%, #374151 0)`}}>
+                                    <div className="absolute inset-2 bg-gray-900 rounded-full flex items-center justify-center">
+                                        <span className="text-xl font-bold text-white">{completionRate}%</span>
+                                    </div>
+                                </div>
+                                <div className="space-y-2 w-full md:w-auto">
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
+                                        <span className="text-gray-300">Done ({completedTasks})</span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-3 h-3 bg-gray-600 rounded-full"></div>
+                                        <span className="text-gray-300">Pending ({totalTasks - completedTasks})</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="bg-gray-800/40 p-6 rounded-xl border border-gray-700/50">
+                            <div className="flex items-center gap-2 mb-6">
+                                <Clock className="text-purple-400" size={20} />
+                                <h3 className="text-lg font-semibold text-white">Time Distribution</h3>
+                            </div>
+                            <div className="space-y-4">
+                                {Object.entries(categories).map(([cat, count]) => (
+                                    <div key={cat}>
+                                        <div className="flex justify-between text-sm mb-1">
+                                            <span className="text-gray-300">{cat}</span>
+                                            <span className="text-gray-500">{Math.round((count/totalEvents)*100)}%</span>
+                                        </div>
+                                        <div className="h-2 bg-gray-700 rounded-full overflow-hidden">
+                                            <div className="h-full bg-purple-500" style={{width: `${(count/totalEvents)*100}%`}}></div>
+                                        </div>
+                                    </div>
+                                ))}
+                                {events.length === 0 && <p className="text-gray-500 text-sm">No scheduled events to analyze.</p>}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div className="bg-gray-800/30 p-4 rounded-lg border border-gray-700/30">
+                            <div className="text-gray-500 text-xs uppercase tracking-wide mb-1">Total Tasks</div>
+                            <div className="text-2xl font-bold text-white">{tasks.length}</div>
+                        </div>
+                        <div className="bg-gray-800/30 p-4 rounded-lg border border-gray-700/30">
+                            <div className="text-gray-500 text-xs uppercase tracking-wide mb-1">High Priority</div>
+                            <div className="text-2xl font-bold text-red-400">{tasks.filter(t=>t.priority==='High').length}</div>
+                        </div>
+                        <div className="bg-gray-800/30 p-4 rounded-lg border border-gray-700/30">
+                            <div className="text-gray-500 text-xs uppercase tracking-wide mb-1">Scheduled Events</div>
+                            <div className="text-2xl font-bold text-green-400">{events.length}</div>
+                        </div>
+                        <div className="bg-gray-800/30 p-4 rounded-lg border border-gray-700/30">
+                            <div className="text-gray-500 text-xs uppercase tracking-wide mb-1">Focus Minutes</div>
+                            <div className="text-2xl font-bold text-yellow-400">{stats.focusMinutes || 0}</div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- VIEWS: CALENDAR ---
+
+        const CalendarView = ({ events }) => {
+            const [currentDate, setCurrentDate] = useState(new Date());
+
+            const getDaysInMonth = (date) => new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+            const getFirstDayOfMonth = (date) => new Date(date.getFullYear(), date.getMonth(), 1).getDay();
+
+            const daysInMonth = getDaysInMonth(currentDate);
+            const firstDay = getFirstDayOfMonth(currentDate);
+            const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+            const blanks = Array.from({ length: firstDay }, (_, i) => i);
+
+            const nextMonth = () => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1));
+            const prevMonth = () => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1));
+
+            const isToday = (day) => {
+                const today = new Date();
+                return day === today.getDate() && 
+                       currentDate.getMonth() === today.getMonth() && 
+                       currentDate.getFullYear() === today.getFullYear();
+            };
+
+            const getEventsForDay = (day) => {
+                return events.filter(e => {
+                    const eDate = new Date(e.start);
+                    return eDate.getDate() === day && 
+                           eDate.getMonth() === currentDate.getMonth() && 
+                           eDate.getFullYear() === currentDate.getFullYear();
+                });
+            };
+
+            return (
+                <div className="h-full flex flex-col animate-in pb-20 lg:pb-0">
+                    <div className="flex justify-between items-center mb-6">
+                        <h2 className="text-xl md:text-2xl font-bold text-white">
+                            {currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                        </h2>
+                        <div className="flex gap-2">
+                            <button onClick={prevMonth} className="p-2 hover:bg-gray-800 rounded-lg text-gray-400 hover:text-white">
+                                <ChevronLeft size={20} />
+                            </button>
+                            <button onClick={nextMonth} className="p-2 hover:bg-gray-800 rounded-lg text-gray-400 hover:text-white">
+                                <ChevronRight size={20} />
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-7 gap-px bg-gray-800 border border-gray-800 rounded-lg overflow-hidden flex-1">
+                        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(day => (
+                            <div key={day} className="bg-gray-900 p-2 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                                {day}
+                            </div>
+                        ))}
+                        
+                        {blanks.map(i => <div key={`blank-${i}`} className="bg-gray-900/50"></div>)}
+                        
+                        {days.map(day => {
+                            const dayEvents = getEventsForDay(day);
+                            return (
+                                <div key={day} className={`bg-gray-900/30 p-1 md:p-2 min-h-[60px] md:min-h-[80px] border-t border-gray-800/50 hover:bg-gray-800/50 transition-colors ${isToday(day) ? 'bg-blue-900/10 ring-1 ring-inset ring-blue-500' : ''}`}>
+                                    <div className={`text-sm font-medium mb-1 text-center md:text-left ${isToday(day) ? 'text-blue-400' : 'text-gray-400'}`}>
+                                        {day}
+                                    </div>
+                                    <div className="space-y-1 hidden md:block">
+                                        {dayEvents.map(ev => (
+                                            <div key={ev.id} className="text-[10px] truncate px-1.5 py-0.5 rounded bg-blue-600/20 text-blue-200 border border-blue-600/30">
+                                                {ev.title}
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="md:hidden flex justify-center gap-0.5 flex-wrap">
+                                        {dayEvents.map(ev => (
+                                            <div key={ev.id} className="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
+                                        ))}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            );
+        };
+
+        // --- VIEWS: PLANNER (Day View) ---
+
+        const PlannerView = ({ events, setEvents }) => {
+            const [isModalOpen, setIsModalOpen] = useState(false);
+            const [newEvent, setNewEvent] = useState({ title: '', time: '09:00', category: 'Work', description: '' });
+
+            const handleSave = () => {
+                if(!newEvent.title) return;
+                setEvents([...events, { ...newEvent, id: generateId(), start: new Date().toISOString() }]);
+                setIsModalOpen(false);
+                setNewEvent({ title: '', time: '09:00', category: 'Work', description: '' });
+            };
+
+            const deleteEvent = (id) => {
+                setEvents(events.filter(e => e.id !== id));
+            };
+
+            const hours = Array.from({ length: 13 }, (_, i) => i + 8); // 8am to 8pm
+
+            return (
+                <div className="h-full flex flex-col animate-in pb-20 lg:pb-0">
+                    <div className="flex justify-between items-center mb-6">
+                        <h2 className="text-2xl font-bold text-white">Day Schedule</h2>
+                        <button 
+                            onClick={() => setIsModalOpen(true)}
+                            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 md:px-4 md:py-2 rounded-lg transition-colors shadow-lg shadow-blue-900/20 text-sm md:text-base"
+                        >
+                            <Plus size={18} /> <span className="hidden md:inline">Add Event</span> <span className="md:hidden">Add</span>
+                        </button>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
+                        <div className="space-y-4">
+                            {hours.map(hour => {
+                                const timeStr = `${hour < 10 ? '0'+hour : hour}:00`;
+                                const slotEvents = events.filter(e => e.time && e.time.startsWith(`${hour < 10 ? '0'+hour : hour}`));
+                                
+                                return (
+                                    <div key={hour} className="flex gap-4 group">
+                                        <div className="w-12 md:w-16 text-right text-gray-500 pt-2 text-sm font-mono">{timeStr}</div>
+                                        <div className="flex-1 min-h-[4rem] border-t border-gray-800 relative group-hover:bg-gray-800/30 transition-colors rounded-r-lg">
+                                            {slotEvents.map(ev => (
+                                                <div key={ev.id} className="absolute inset-x-2 top-2 bottom-2 bg-blue-600/20 border-l-4 border-blue-500 rounded p-2 flex justify-between items-start hover:bg-blue-600/30 transition-colors cursor-pointer group/event">
+                                                    <div>
+                                                        <div className="font-medium text-blue-100 text-sm md:text-base">{ev.title}</div>
+                                                        <div className="text-xs text-blue-300 hidden md:block">{ev.category}</div>
+                                                    </div>
+                                                    <button 
+                                                        onClick={() => deleteEvent(ev.id)}
+                                                        className="md:opacity-0 group-hover/event:opacity-100 text-blue-300 hover:text-red-400 transition-opacity"
+                                                    >
+                                                        <X size={14} />
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Add Schedule Event">
+                        <div className="space-y-4">
+                            <div>
+                                <label className="block text-sm text-gray-400 mb-1">Event Title</label>
+                                <input 
+                                    type="text" 
+                                    value={newEvent.title}
+                                    onChange={(e) => setNewEvent({...newEvent, title: e.target.value})}
+                                    className="w-full bg-gray-800 border border-gray-700 rounded-lg p-3 text-white focus:outline-none focus:border-blue-500"
+                                    placeholder="Meeting with team..."
+                                />
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-sm text-gray-400 mb-1">Time</label>
+                                    <input 
+                                        type="time" 
+                                        value={newEvent.time}
+                                        onChange={(e) => setNewEvent({...newEvent, time: e.target.value})}
+                                        className="w-full bg-gray-800 border border-gray-700 rounded-lg p-3 text-white focus:outline-none focus:border-blue-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm text-gray-400 mb-1">Category</label>
+                                    <select 
+                                        value={newEvent.category}
+                                        onChange={(e) => setNewEvent({...newEvent, category: e.target.value})}
+                                        className="w-full bg-gray-800 border border-gray-700 rounded-lg p-3 text-white focus:outline-none focus:border-blue-500"
+                                    >
+                                        <option>Work</option>
+                                        <option>Personal</option>
+                                        <option>Health</option>
+                                        <option>Focus</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button 
+                                onClick={handleSave}
+                                className="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium py-3 rounded-lg mt-4"
+                            >
+                                Save to Schedule
+                            </button>
+                        </div>
+                    </Modal>
+                </div>
+            );
+        };
+
+        // --- VIEWS: KANBAN ---
+
+        const KanbanView = ({ tasks, setTasks }) => {
+            const [newTaskTitle, setNewTaskTitle] = useState('');
+            
+            const columns = [
+                { id: 'Inbox', title: 'Inbox', color: 'border-gray-500' },
+                { id: 'To Do', title: 'To Do', color: 'border-blue-500' },
+                { id: 'In Progress', title: 'In Progress', color: 'border-yellow-500' },
+                { id: 'Done', title: 'Done', color: 'border-green-500' }
+            ];
+
+            const addTask = () => {
+                if (!newTaskTitle.trim()) return;
+                setTasks([...tasks, { id: generateId(), title: newTaskTitle, status: 'Inbox', priority: 'Medium', date: new Date().toISOString() }]);
+                setNewTaskTitle('');
+            };
+
+            const moveTask = (taskId, newStatus) => {
+                setTasks(tasks.map(t => t.id === taskId ? { ...t, status: newStatus } : t));
+            };
+
+            const deleteTask = (taskId) => {
+                setTasks(tasks.filter(t => t.id !== taskId));
+            };
+
+            return (
+                <div className="h-full flex flex-col overflow-hidden animate-in pb-20 lg:pb-0">
+                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+                        <h2 className="text-2xl font-bold text-white">Project Board</h2>
+                        <div className="flex gap-2 w-full md:w-auto">
+                            <input 
+                                type="text" 
+                                value={newTaskTitle}
+                                onChange={(e) => setNewTaskTitle(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && addTask()}
+                                placeholder="Quick capture task..."
+                                className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white flex-1 md:w-64 focus:outline-none focus:border-blue-500"
+                            />
+                            <button onClick={addTask} className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg">
+                                <Plus size={18} />
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="flex-1 flex gap-4 overflow-x-auto pb-4 snap-x snap-mandatory">
+                        {columns.map(col => (
+                            <div key={col.id} className="min-w-[85vw] md:min-w-[280px] w-full max-w-xs bg-gray-800/30 rounded-xl border border-gray-700/50 flex flex-col snap-center">
+                                <div className={`p-4 border-b border-gray-700/50 flex justify-between items-center border-t-4 ${col.color}`}>
+                                    <h3 className="font-semibold text-gray-200">{col.title}</h3>
+                                    <span className="text-xs text-gray-500 bg-gray-800 px-2 py-1 rounded-full">
+                                        {tasks.filter(t => t.status === col.id).length}
+                                    </span>
+                                </div>
+                                <div className="flex-1 p-3 overflow-y-auto space-y-3 custom-scrollbar">
+                                    {tasks.filter(t => t.status === col.id).map(task => (
+                                        <div key={task.id} className="bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-700 group relative">
+                                            <div className="flex justify-between items-start mb-2">
+                                                <p className="text-sm text-white font-medium pr-6">{task.title}</p>
+                                                <button onClick={() => deleteTask(task.id)} className="absolute top-4 right-4 text-gray-500 hover:text-red-400">
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </div>
+                                            <div className="flex justify-between items-center mt-3 pt-2 border-t border-gray-700/50">
+                                                <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                                                    task.priority === 'High' ? 'bg-red-900/30 text-red-400' : 
+                                                    task.priority === 'Low' ? 'bg-green-900/30 text-green-400' : 'bg-gray-700 text-gray-400'
+                                                }`}>
+                                                    {task.priority}
+                                                </span>
+                                                
+                                                <div className="flex gap-1">
+                                                    {col.id !== 'Inbox' && (
+                                                        <button onClick={() => moveTask(task.id, columns[columns.findIndex(c => c.id === col.id) - 1].id)} className="p-1 hover:bg-gray-700 rounded text-gray-400">
+                                                            <ChevronLeft size={14} />
+                                                        </button>
+                                                    )}
+                                                    {col.id !== 'Done' && (
+                                                        <button onClick={() => moveTask(task.id, columns[columns.findIndex(c => c.id === col.id) + 1].id)} className="p-1 hover:bg-gray-700 rounded text-gray-400">
+                                                            <ChevronRight size={14} />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        // --- VIEWS: FOCUS (Deep Work) ---
+
+        const FocusView = ({ stats, setStats }) => {
+            const [isActive, setIsActive] = useState(false);
+            const [timeLeft, setTimeLeft] = useState(25 * 60);
+            const [mode, setMode] = useState('Focus');
+            const [sound, setSound] = useState(null);
+            
+            const audioRef = useRef(null);
+
+            useEffect(() => {
+                let interval;
+                if (isActive && timeLeft > 0) {
+                    interval = setInterval(() => {
+                        setTimeLeft(prev => prev - 1);
+                        if (mode === 'Focus' && timeLeft % 60 === 0) {
+                            setStats(prev => ({ ...prev, focusMinutes: (prev.focusMinutes || 0) + 1 }));
+                        }
+                    }, 1000);
+                } else if (timeLeft === 0) {
+                    setIsActive(false);
+                    if(sound) toggleSound(null);
+                }
+                return () => clearInterval(interval);
+            }, [isActive, timeLeft, mode, sound, setStats]);
+
+            const formatTime = (seconds) => {
+                const m = Math.floor(seconds / 60);
+                const s = seconds % 60;
+                return `${m < 10 ? '0'+m : m}:${s < 10 ? '0'+s : s}`;
+            };
+
+            const toggleTimer = () => setIsActive(!isActive);
+            const resetTimer = () => {
+                setIsActive(false);
+                setTimeLeft(mode === 'Focus' ? 25 * 60 : mode === 'Short' ? 5 * 60 : 15 * 60);
+            };
+
+            const toggleSound = (soundType) => {
+                if (sound === soundType) {
+                    setSound(null);
+                } else {
+                    setSound(soundType);
+                }
+            };
+
+            return (
+                <div className="h-full flex flex-col items-center justify-center animate-in pb-20 lg:pb-0">
+                    <div className="text-center mb-8 md:mb-12">
+                        <h2 className="text-3xl md:text-4xl font-bold text-white mb-2">Deep Focus Protocol</h2>
+                        <p className="text-gray-400">Eliminate distractions. Execute.</p>
+                    </div>
+
+                    <div className="bg-gray-800/50 backdrop-blur-xl border border-gray-700 p-6 md:p-8 rounded-2xl shadow-2xl w-full max-w-md">
+                        <div className="flex justify-center gap-2 mb-8 bg-gray-900/50 p-1 rounded-lg">
+                            {['Focus', 'Short', 'Long'].map(m => (
+                                <button
+                                    key={m}
+                                    onClick={() => { setMode(m); setTimeLeft(m === 'Focus' ? 25 * 60 : m === 'Short' ? 5 * 60 : 15 * 60); setIsActive(false); }}
+                                    className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${mode === m ? 'bg-gray-700 text-white shadow' : 'text-gray-500 hover:text-gray-300'}`}
+                                >
+                                    {m}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div className="text-6xl md:text-8xl font-mono font-bold text-white text-center mb-8 tracking-wider">
+                            {formatTime(timeLeft)}
+                        </div>
+
+                        <div className="flex justify-center gap-4 mb-8">
+                            <button 
+                                onClick={toggleTimer}
+                                className={`w-16 h-16 rounded-full flex items-center justify-center text-white transition-all transform hover:scale-105 ${isActive ? 'bg-red-500 shadow-red-900/20' : 'bg-green-500 shadow-green-900/20'} shadow-lg`}
+                            >
+                                {isActive ? <Pause size={28} /> : <Play size={28} className="ml-1" />}
+                            </button>
+                            <button 
+                                onClick={resetTimer}
+                                className="w-16 h-16 rounded-full bg-gray-700 flex items-center justify-center text-gray-300 hover:bg-gray-600 transition-all hover:text-white"
+                            >
+                                <RotateCcw size={24} />
+                            </button>
+                        </div>
+
+                        <div className="border-t border-gray-700 pt-6">
+                            <p className="text-xs text-center text-gray-500 mb-4 uppercase tracking-widest">Ambient Environment</p>
+                            <div className="flex justify-center gap-6">
+                                <button onClick={() => toggleSound('rain')} className={`flex flex-col items-center gap-2 ${sound === 'rain' ? 'text-blue-400' : 'text-gray-500 hover:text-gray-300'} transition-colors`}>
+                                    <CloudRain size={24} />
+                                    <span className="text-xs">Rain</span>
+                                </button>
+                                <button onClick={() => toggleSound('cafe')} className={`flex flex-col items-center gap-2 ${sound === 'cafe' ? 'text-orange-400' : 'text-gray-500 hover:text-gray-300'} transition-colors`}>
+                                    <Coffee size={24} />
+                                    <span className="text-xs">Cafe</span>
+                                </button>
+                                <button onClick={() => toggleSound('noise')} className={`flex flex-col items-center gap-2 ${sound === 'noise' ? 'text-purple-400' : 'text-gray-500 hover:text-gray-300'} transition-colors`}>
+                                    <Wind size={24} />
+                                    <span className="text-xs">White</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- VIEWS: TOOLKIT ---
+
+        const ToolkitView = () => {
+            const [citationData, setCitationData] = useState({ title: '', author: '', year: '', url: '' });
+            const [citationResult, setCitationResult] = useState('');
+            const [emailDraft, setEmailDraft] = useState('');
+            const [emailPolished, setEmailPolished] = useState('');
+
+            const generateCitation = () => {
+                setCitationResult(`${citationData.author || 'Author'} (${citationData.year || 'n.d.'}). ${citationData.title || 'Title'}. Retrieved from ${citationData.url || 'URL'}`);
+            };
+
+            const polishEmail = (tone) => {
+                if (!emailDraft) return;
+                const prefixes = {
+                    'professional': "Dear Team,\n\nI hope this message finds you well. Regarding the matter below:\n\n",
+                    'direct': "Team,\n\nAction required:\n\n"
+                };
+                const suffixes = {
+                    'professional': "\n\nBest regards,\n[Your Name]",
+                    'direct': "\n\nThanks,\n[Your Name]"
+                };
+                setEmailPolished(`${prefixes[tone]}${emailDraft}${suffixes[tone]}`);
+            };
+
+            return (
+                <div className="h-full overflow-y-auto pr-2 custom-scrollbar animate-in pb-20 lg:pb-0">
+                    <h2 className="text-2xl font-bold text-white mb-8">Professional Toolkit</h2>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        <div className="bg-gray-800/30 p-6 rounded-xl border border-gray-700/50">
+                            <div className="flex items-center gap-2 mb-6 text-purple-400">
+                                <Quote size={24} />
+                                <h3 className="text-xl font-semibold text-white">Smart Citation</h3>
+                            </div>
+                            
+                            <div className="space-y-4">
+                                <input className="w-full bg-gray-900 border border-gray-700 p-3 rounded text-white" placeholder="Article Title" value={citationData.title} onChange={e => setCitationData({...citationData, title: e.target.value})} />
+                                <div className="flex gap-4">
+                                    <input className="w-full bg-gray-900 border border-gray-700 p-3 rounded text-white" placeholder="Author" value={citationData.author} onChange={e => setCitationData({...citationData, author: e.target.value})} />
+                                    <input className="w-1/3 bg-gray-900 border border-gray-700 p-3 rounded text-white" placeholder="Year" value={citationData.year} onChange={e => setCitationData({...citationData, year: e.target.value})} />
+                                </div>
+                                <input className="w-full bg-gray-900 border border-gray-700 p-3 rounded text-white" placeholder="URL" value={citationData.url} onChange={e => setCitationData({...citationData, url: e.target.value})} />
+                                
+                                <button onClick={generateCitation} className="w-full bg-purple-600 hover:bg-purple-500 text-white py-2 rounded transition-colors">Generate APA 7</button>
+                                
+                                {citationResult && (
+                                    <div className="bg-gray-900/50 p-4 rounded border border-gray-700 mt-4 relative group">
+                                        <p className="text-gray-300 font-mono text-sm break-all">{citationResult}</p>
+                                        <button onClick={() => {navigator.clipboard.writeText(citationResult)}} className="absolute top-2 right-2 text-gray-500 hover:text-white">
+                                            <CheckSquare size={16} />
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="bg-gray-800/30 p-6 rounded-xl border border-gray-700/50">
+                            <div className="flex items-center gap-2 mb-6 text-blue-400">
+                                <Mail size={24} />
+                                <h3 className="text-xl font-semibold text-white">Email Formalizer</h3>
+                            </div>
+
+                            <div className="space-y-4">
+                                <textarea 
+                                    className="w-full bg-gray-900 border border-gray-700 p-3 rounded text-white h-32 focus:outline-none focus:border-blue-500" 
+                                    placeholder="Paste your rough draft here"
+                                    value={emailDraft}
+                                    onChange={e => setEmailDraft(e.target.value)}
+                                ></textarea>
+                                
+                                <div className="flex gap-4">
+                                    <button onClick={() => polishEmail('professional')} className="flex-1 bg-gray-700 hover:bg-gray-600 text-white py-2 rounded transition-colors">Professional</button>
+                                    <button onClick={() => polishEmail('direct')} className="flex-1 bg-gray-700 hover:bg-gray-600 text-white py-2 rounded transition-colors">Direct</button>
+                                </div>
+
+                                {emailPolished && (
+                                    <div className="bg-gray-900/50 p-4 rounded border border-gray-700 mt-4">
+                                        <p className="text-gray-300 text-sm whitespace-pre-wrap">{emailPolished}</p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- VIEWS: NOTES (Unified) ---
+
+        const NotesView = ({ notes, setNotes }) => {
+            const [activeNote, setActiveNote] = useState(null);
+            const [search, setSearch] = useState('');
+
+            const createNote = () => {
+                const newNote = { id: generateId(), title: 'Untitled Idea', content: '', date: new Date().toISOString() };
+                setNotes([newNote, ...notes]);
+                setActiveNote(newNote);
+            };
+
+            const updateNote = (id, key, value) => {
+                setNotes(notes.map(n => n.id === id ? { ...n, [key]: value } : n));
+                if (activeNote && activeNote.id === id) {
+                    setActiveNote({ ...activeNote, [key]: value });
+                }
+            };
+
+            const deleteNote = (id) => {
+                setNotes(notes.filter(n => n.id !== id));
+                if (activeNote?.id === id) setActiveNote(null);
+            };
+
+            const filteredNotes = notes.filter(n => n.title.toLowerCase().includes(search.toLowerCase()) || n.content.toLowerCase().includes(search.toLowerCase()));
+
+            return (
+                <div className="h-full flex gap-4 md:gap-6 animate-in pb-20 lg:pb-0">
+                    {/* Sidebar List */}
+                    <div className={`${activeNote ? 'hidden md:flex' : 'flex'} w-full md:w-1/3 flex-col border-r-0 md:border-r border-gray-700/50 pr-0 md:pr-4`}>
+                        <div className="flex gap-2 mb-4">
+                            <input 
+                                className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm"
+                                placeholder="Search notes..."
+                                value={search}
+                                onChange={e => setSearch(e.target.value)}
+                            />
+                            <button onClick={createNote} className="bg-blue-600 hover:bg-blue-500 text-white p-2 rounded-lg">
+                                <Plus size={20} />
+                            </button>
+                        </div>
+                        <div className="flex-1 overflow-y-auto space-y-2 custom-scrollbar">
+                            {filteredNotes.map(note => (
+                                <div 
+                                    key={note.id}
+                                    onClick={() => setActiveNote(note)}
+                                    className={`p-3 rounded-lg cursor-pointer transition-colors ${activeNote?.id === note.id ? 'bg-gray-700 text-white' : 'hover:bg-gray-800 text-gray-400'}`}
+                                >
+                                    <div className="font-medium truncate">{note.title || 'Untitled'}</div>
+                                    <div className="text-xs opacity-60 mt-1">{new Date(note.date).toLocaleDateString()}</div>
+                                </div>
+                            ))}
+                            {filteredNotes.length === 0 && <div className="text-center text-gray-600 mt-10">No notes found.</div>}
+                        </div>
+                    </div>
+
+                    {/* Editor */}
+                    <div className={`${!activeNote ? 'hidden md:flex' : 'flex'} flex-1 flex-col`}>
+                        {activeNote ? (
+                            <>
+                                <div className="flex justify-between items-center mb-4">
+                                    <button onClick={() => setActiveNote(null)} className="md:hidden text-gray-400 mr-2">
+                                        <ChevronLeft size={24} />
+                                    </button>
+                                    <input 
+                                        className="bg-transparent text-xl md:text-2xl font-bold text-white focus:outline-none w-full"
+                                        value={activeNote.title}
+                                        onChange={(e) => updateNote(activeNote.id, 'title', e.target.value)}
+                                        placeholder="Note Title"
+                                    />
+                                    <button onClick={() => deleteNote(activeNote.id)} className="text-gray-500 hover:text-red-400">
+                                        <Trash2 size={20} />
+                                    </button>
+                                </div>
+                                <textarea 
+                                    className="flex-1 bg-transparent text-gray-300 resize-none focus:outline-none font-mono leading-relaxed custom-scrollbar"
+                                    value={activeNote.content}
+                                    onChange={(e) => updateNote(activeNote.id, 'content', e.target.value)}
+                                    placeholder="Start writing..."
+                                />
+                                <div className="text-xs text-gray-600 mt-2 flex justify-between">
+                                    <span>{activeNote.content.split(/\s+/).filter(w => w.length > 0).length} words</span>
+                                    <span>Markdown Supported</span>
+                                </div>
+                            </>
+                        ) : (
+                            <div className="flex-1 flex flex-col items-center justify-center text-gray-600">
+                                <PenTool size={48} className="mb-4 opacity-20" />
+                                <p>Select or create a note to start writing.</p>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        // --- MAIN APP COMPONENT ---
+
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('dashboard');
+            const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+            
+            // Data State with Persistence
+            const [tasks, setTasks] = useLocalStorage('unified_tasks', []);
+            const [events, setEvents] = useLocalStorage('unified_events', []);
+            const [notes, setNotes] = useLocalStorage('unified_notes', []);
+            const [stats, setStats] = useLocalStorage('unified_stats', { focusMinutes: 0 });
+
+            // Navigation Items
+            const navItems = [
+                { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'Core' },
+                { id: 'statistics', label: 'Statistics', icon: BarChart2, section: 'Core' },
+                { id: 'planner', label: 'Day Schedule', icon: Calendar, section: 'Planning' },
+                { id: 'calendar', label: 'Month Calendar', icon: Calendar, section: 'Planning' },
+                { id: 'kanban', label: 'Project Board', icon: Kanban, section: 'Workflow' },
+                { id: 'focus', label: 'Deep Focus', icon: Volume2, section: 'Workflow' },
+                { id: 'notes', label: 'Smart Notes', icon: FileText, section: 'Knowledge' },
+                { id: 'toolkit', label: 'Pro Toolkit', icon: Briefcase, section: 'Knowledge' },
+            ];
+
+            const renderContent = () => {
+                switch(activeTab) {
+                    case 'dashboard': return <DashboardView stats={stats} tasks={tasks} events={events} />;
+                    case 'statistics': return <StatisticsView tasks={tasks} events={events} stats={stats} />;
+                    case 'planner': return <PlannerView events={events} setEvents={setEvents} />;
+                    case 'calendar': return <CalendarView events={events} />;
+                    case 'kanban': return <KanbanView tasks={tasks} setTasks={setTasks} />;
+                    case 'focus': return <FocusView stats={stats} setStats={setStats} />;
+                    case 'notes': return <NotesView notes={notes} setNotes={setNotes} />;
+                    case 'toolkit': return <ToolkitView />;
+                    default: return <DashboardView />;
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-gray-950 text-gray-200 font-sans flex overflow-hidden selection:bg-blue-500/30">
+                    
+                    {/* Mobile Overlay */}
+                    {isSidebarOpen && (
+                        <div 
+                            className="fixed inset-0 bg-black/50 z-40 lg:hidden backdrop-blur-sm"
+                            onClick={() => setIsSidebarOpen(false)}
+                        ></div>
+                    )}
+
+                    {/* Sidebar */}
+                    <aside className={`
+                        fixed inset-y-0 left-0 z-50 w-64 bg-gray-900 border-r border-gray-800 flex flex-col transition-transform duration-300 transform
+                        ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+                        lg:relative lg:translate-x-0
+                    `}>
+                        <div className="p-6 border-b border-gray-800 flex justify-between items-center">
+                            <div className="flex items-center gap-3">
+                                <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center text-white font-bold">
+                                    U
+                                </div>
+                                <div>
+                                    <h1 className="font-bold text-white tracking-tight leading-tight">Unified<br/><span className="text-gray-400 font-normal">Workspace</span></h1>
+                                </div>
+                            </div>
+                            <button onClick={() => setIsSidebarOpen(false)} className="lg:hidden text-gray-400">
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <nav className="flex-1 p-4 space-y-8 overflow-y-auto">
+                            {['Core', 'Planning', 'Workflow', 'Knowledge'].map(section => (
+                                <div key={section}>
+                                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 px-3">{section}</h3>
+                                    <div className="space-y-1">
+                                        {navItems.filter(item => item.section === section).map(item => (
+                                            <button
+                                                key={item.id}
+                                                onClick={() => {
+                                                    setActiveTab(item.id);
+                                                    setIsSidebarOpen(false);
+                                                }}
+                                                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-all ${
+                                                    activeTab === item.id 
+                                                        ? 'bg-blue-600/10 text-blue-400 border border-blue-600/20' 
+                                                        : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                                                }`}
+                                            >
+                                                <item.icon size={18} />
+                                                <span className="text-sm font-medium">{item.label}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))}
+                        </nav>
+
+                        <div className="p-4 border-t border-gray-800">
+                            <button 
+                                onClick={() => {
+                                    if(confirm("Clear all data? This cannot be undone.")) {
+                                        localStorage.clear();
+                                        window.location.reload();
+                                    }
+                                }}
+                                className="w-full flex items-center gap-2 text-gray-500 hover:text-red-400 px-3 py-2 rounded-lg transition-colors text-sm"
+                            >
+                                <Trash2 size={16} /> Clear Workspace
+                            </button>
+                        </div>
+                    </aside>
+
+                    {/* Main Content */}
+                    <main className="flex-1 bg-gradient-to-br from-gray-950 to-gray-900 overflow-hidden relative flex flex-col">
+                        
+                        {/* Mobile Header */}
+                        <div className="lg:hidden p-4 border-b border-gray-800 flex items-center gap-3 bg-gray-900/50 backdrop-blur-md sticky top-0 z-30">
+                            <button onClick={() => setIsSidebarOpen(true)} className="text-gray-300 hover:text-white">
+                                <Menu size={24} />
+                            </button>
+                            <span className="font-bold text-white">Unified Workspace</span>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
+                            {renderContent()}
+                        </div>
+                    </main>
+                </div>
+            );
+        };
+
+        // Render the App
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
